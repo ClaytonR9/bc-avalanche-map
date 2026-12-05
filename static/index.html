@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Colorado Avalanche Danger Map</title>
 <meta name="description" content="Daily Colorado avalanche danger ratings and hazard types overlaid on topo/3D terrain, with historical weather and forecast archives per area.">
 
@@ -21,11 +21,12 @@
     :root { --bg:#161b22; --fg:#e6ebf1; --muted:#9aa5b1; --line:#2e3742; --panel:#161b22ee; }
   }
   * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  #map { position:absolute; inset:0; }
+  html, body { margin:0; height:100%; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg);
+               overflow:hidden; overscroll-behavior:none; -webkit-text-size-adjust:100%; }
+  #map { position:absolute; inset:0; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .panel { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:8px;
            padding:10px 12px; backdrop-filter: blur(6px); }
-  #controls { top:12px; left:12px; width:250px; }
+  #controls { top:12px; left:12px; width:250px; max-height:calc(100% - 60px); overflow:auto; overscroll-behavior:contain; z-index:3; }
   #controlsHeader { display:flex; align-items:center; justify-content:space-between; gap:10px;
                      cursor:pointer; user-select:none; margin-bottom:8px; }
   #controlsHeader h1 { margin:0; }
@@ -48,7 +49,7 @@
   #legendHeader { display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer; user-select:none; }
   #legendHeader strong { font-size:13px; }
   #legendToggle { width:20px; height:20px; line-height:1; border:1px solid var(--line); border-radius:4px;
-                  background:var(--bg); color:var(--fg); cursor:pointer; font-size:14px; padding:0; }
+                  background:var(--bg); color:var(--fg); cursor:pointer; font-size:14px; padding:0; flex:none; }
   #legendBody { margin-top:6px; }
   #legendBody.collapsed { display:none; }
   #legendBody > div { display:flex; align-items:center; gap:8px; margin:2px 0; font-size:12px; }
@@ -63,9 +64,9 @@
   #peakResults .item:hover, #peakResults .item.active { background:#2b6cb022; }
   #peakResults .item .el { color:var(--muted); font-size:11px; }
   #peakResults .empty { padding:6px 4px; font-size:12px; color:var(--muted); }
-  @media (max-width: 700px) { #peakSearch { width:calc(100% - 176px); right:76px; } }
   #detail { top:88px; right:12px; width:310px; max-height:calc(100% - 140px); overflow:auto; display:none; }
-  #detail h2 { font-size:16px; margin:0 0 2px; }
+  #detail { z-index:4; }
+  #detail h2 { font-size:16px; margin:0 0 2px; padding-right:28px; }
   #detail .close { position:absolute; top:6px; right:10px; cursor:pointer; color:var(--muted); font-size:18px; }
   .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-weight:600; font-size:12px; }
   .bands td { padding:2px 6px 2px 0; font-size:12px; }
@@ -75,7 +76,51 @@
   #banner { top:12px; left:50%; transform:translateX(-50%); background:#b7791fee; color:#fff; border:0; display:none; }
   .disclaimer { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--muted);
                 background:var(--panel); padding:2px 8px; border-radius:6px; white-space:nowrap; }
-  @media (max-width: 700px) { #detail { width:auto; left:150px; top:auto; bottom:44px; max-height:45%; } #legend .small { display:none; } }
+
+  /* ---- phone layout ---- */
+  @media (max-width: 700px) {
+    :root { --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+    /* top row: search + compass; second row: controls (left) + legend (right) */
+    #peakSearch { top:calc(8px + var(--st)); left:8px; right:64px; width:auto; }
+    #peakSearchInput { font-size:16px; padding:8px; }   /* >=16px stops iOS auto-zooming on focus */
+    #peakResults { max-height:50vh; }
+    #compass { top:calc(8px + var(--st)); right:8px; width:48px; height:48px; }
+    #controls { top:calc(64px + var(--st)); left:8px; width:auto; max-width:calc(100% - 16px);
+                max-height:calc(100% - 110px - var(--st) - var(--sb)); padding:8px 10px; }
+    #controls.expanded { width:min(330px, calc(100% - 16px)); }
+    #controls.expanded ~ #legend { display:none; }   /* one panel at a time on a phone */
+    #detail svg[aria-label="Aspect and elevation danger rose"] { display:block; max-width:260px; margin:0 auto; }
+    #controlsHeader { margin-bottom:0; }
+    #controls.expanded #controlsHeader { margin-bottom:8px; }
+    #controls h1 { font-size:14px; }
+    #controls h1 .long { display:none; }
+    #controls select, #controls input[type=date] { font-size:16px; padding:6px; }
+    #legend { top:calc(64px + var(--st)); right:8px; max-width:170px; padding:8px 10px; }
+    #legend .small { display:none; }
+    /* zone/station details become a bottom sheet */
+    #detail { left:0; right:0; bottom:0; top:auto !important; width:auto; max-height:55% !important;
+              border-radius:14px 14px 0 0; padding:14px 16px calc(14px + var(--sb)); }
+    #banner { top:calc(116px + var(--st)); max-width:calc(100% - 16px); text-align:center; font-size:12px; }
+    .disclaimer { left:8px; right:104px; bottom:calc(4px + var(--sb)); transform:none; white-space:normal;
+                  font-size:10px; line-height:1.3; }
+    .maplibregl-ctrl-bottom-right { bottom:var(--sb); }
+    #historyHeader { padding:calc(10px + var(--st)) 12px 10px; }
+    #historyContent { padding:12px 12px calc(12px + var(--sb)); }
+    .wxCard { padding:12px; }
+  }
+  /* ---- touch screens: bigger tap targets ---- */
+  @media (pointer: coarse) {
+    #controlsToggle, #legendToggle, .sectionToggle { width:32px; height:32px; font-size:18px; }
+    #detail .close { top:4px; right:6px; font-size:28px; padding:2px 10px; }
+    #controls input[type=checkbox] { width:20px; height:20px; }
+    #controls input[type=range] { height:28px; }
+    #controls label { font-size:13px; }
+    #peakResults .item { padding:11px 6px; font-size:15px; }
+    .row button { padding:11px 8px; }
+    .historyBtn { padding:11px 14px; font-size:15px; }
+    #historyTabs button { padding:9px 13px; font-size:14px; }
+    #historyClose { width:40px; height:40px; font-size:20px; }
+  }
 
   /* ---- historical data view ---- */
   .historyBtn { background:#2b6cb0; color:#fff; border:none; border-radius:6px; padding:7px 12px;
@@ -91,7 +136,7 @@
                   background:var(--bg); color:var(--fg); cursor:pointer; font-size:16px; padding:0; flex:none; }
   #historyStations { font-size:12px; color:var(--muted); margin-top:2px; }
   #historyTabs { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
-  #historyTabs button { padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--bg);
+  #historyTabs button { flex:none; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--bg);
                          color:var(--fg); cursor:pointer; font-size:12.5px; }
   #historyTabs button.on { background:#2b6cb0; color:#fff; border-color:#2b6cb0; }
   #historyContent { padding:18px; max-width:860px; margin:0 auto; }
@@ -113,7 +158,7 @@
 
 <div class="panel" id="controls">
   <div id="controlsHeader">
-    <h1>Colorado Avalanche Danger</h1>
+    <h1><span class="long">Colorado </span>Avalanche Danger</h1>
     <button id="controlsToggle" aria-label="Collapse controls" title="Collapse controls">&minus;</button>
   </div>
   <div id="controlsBody">
@@ -135,6 +180,7 @@
   <input type="range" id="slopeOp" min="0.1" max="1" step="0.05" value="0.65">
   <label for="minSlope">Only shade slopes <span id="minSlopeV">30</span>&deg; or steeper</label>
   <input type="range" id="minSlope" min="20" max="40" step="1" value="30">
+  <div class="small" id="historyHint" style="margin-top:8px">Double-click the map for historical weather at that spot.</div>
   <div class="small" style="margin-top:8px">Treeline fixed at 11,500 ft. Near treeline = 11,250&ndash;11,750 ft.</div>
   <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
     <div class="sectionHead">
@@ -859,12 +905,23 @@ map.addControl(new maplibregl.ScaleControl({unit:'imperial'}), 'bottom-right');
 
 const $ = id => document.getElementById(id);
 
-async function loadDay(day) {
+// Live-view tracking for auto-refresh: the server re-pulls CAIC in the background, and while
+// the user is looking at today's forecast the page picks up new data on its own.
+let liveDay = null;        // the day the server reported for the live (today) forecast
+let viewingLive = true;    // false while browsing a past date from the date picker
+let lastFetchedAt = null;  // server fetch time of the data currently on the map
+
+async function loadDay(day, { silent = false } = {}) {
+  const live = !day || day === liveDay;
   try {
-  $('status').textContent = 'Loading forecast...';
-  const r = await fetch('/api/forecast' + (day ? '?date=' + day : ''));
+  if (!silent) $('status').textContent = 'Loading forecast...';
+  const r = await fetch('/api/forecast' + (live ? '' : '?date=' + day));
   const fc = await r.json();
-  if (fc.error) { $('status').textContent = 'Error: ' + fc.error; return; }
+  if (fc.error) { if (!silent) $('status').textContent = 'Error: ' + fc.error; return; }
+  viewingLive = live;
+  if (live) liveDay = fc.day;
+  if (silent && fc.fetched_at && fc.fetched_at === lastFetchedAt) return;  // nothing new
+  lastFetchedAt = fc.fetched_at || null;
   map.getSource('danger').setData(fc);
   prepareZones(fc);
   rebuildSlopes();
@@ -874,6 +931,10 @@ async function loadDay(day) {
     ? `${fc.features.length} zones, ${rated} rated (${fc.day})`
     : `No saved forecast for ${fc.day}. History only exists for days the server has run.`;
   if (!rated && fc.features.length) $('status').textContent += ' - unrated zones are not slope-shaded.';
+  if (live && fc.fetched_at) {
+    const t = new Date(fc.fetched_at);
+    $('status').textContent += ` - updated ${t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}, auto-refreshes`;
+  }
   const b = $('banner');
   if (fc.demo) { b.textContent = 'DEMO DATA - not a real forecast'; b.style.display = 'block'; }
   else if (fc.features.length && !rated) {
@@ -882,6 +943,7 @@ async function loadDay(day) {
   } else b.style.display = 'none';
   } catch (err) {
     console.error(err);
+    if (silent) return;  // background refresh: keep showing the last good data
     const net = err instanceof TypeError;   // fetch() itself failed: server unreachable
     $('status').textContent = net
       ? 'Cannot reach the server at ' + location.origin + '. Is python3 server.py still running in Terminal? Open this page from http://localhost:8000.'
@@ -916,6 +978,11 @@ function badge(l) {
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+function openDetailPanel() {
+  $('detail').style.display = 'block';
+  $('detail').scrollTop = 0;
+  if (IS_PHONE()) { setControlsCollapsed(true); setLegendCollapsed(true); }
+}
 function positionDetailPanel() {
   // Keep the zone-detail popup from overlapping the legend, which now also lives top-right
   // and can be taller or shorter depending on whether it's collapsed.
@@ -945,7 +1012,7 @@ function showDetail(p) {
   if (p.bottom_line) h += `<div class="prob"><b>Bottom line</b><div class="small">${p.bottom_line}</div></div>`;
   if (p.link) h += `<div class="prob"><a href="${esc(p.link)}" target="_blank" rel="noopener">Full CAIC forecast</a></div>`;
   $('detailBody').innerHTML = h;
-  $('detail').style.display = 'block';
+  openDetailPanel();
   positionDetailPanel();
 }
 
@@ -956,7 +1023,7 @@ function showSnotelDetail(p) {
     <div class="small" style="margin-top:2px">As of ${esc(p.asof)}</div>
     <div class="prob"><a href="https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=${encodeURIComponent(p.stationId)}" target="_blank" rel="noopener">Station page (NRCS)</a></div>`;
   $('detailBody').innerHTML = h;
-  $('detail').style.display = 'block';
+  openDetailPanel();
   positionDetailPanel();
 }
 
@@ -966,7 +1033,7 @@ async function showWeatherDetail(p) {
   $('detailBody').innerHTML = `<h2>${esc(p.name)}</h2>
     <div class="small">Station ${esc(p.id)}${elevFt ? ' &middot; ' + elevFt : ''}</div>
     <div class="small" style="margin-top:8px">Loading today's forecast...</div>`;
-  $('detail').style.display = 'block';
+  openDetailPanel();
   positionDetailPanel();
   try {
     const pr = await fetch(`https://api.weather.gov/points/${p.lat},${p.lon}`);
@@ -1020,12 +1087,19 @@ function tileXYForLngLat(z, lng, lat) {
   const tx = Math.floor(x), ty = Math.floor(y);
   return [tx, ty, (x - tx) * 256, (y - ty) * 256];
 }
+const IS_TOUCH = window.matchMedia('(hover: none)').matches;
+const IS_PHONE = () => window.matchMedia('(max-width: 700px)').matches;
+const READ_HINT = IS_TOUCH ? 'Tap the map to read the angle.' : 'Hover the map to read the angle.';
 let lastHoverT = 0;
 map.on('mousemove', e => {
-  if (!$('slopeAngleOn').checked) return;
+  if (!$('slopeAngleOn').checked || IS_TOUCH) return;
   const now = performance.now();
   if (now - lastHoverT < 80) return;
   lastHoverT = now;
+  readSlopeAt(e);
+});
+map.on('click', e => { if (IS_TOUCH && $('slopeAngleOn').checked) readSlopeAt(e); });
+function readSlopeAt(e) {
   const z = Math.min(14, Math.max(8, Math.round(map.getZoom())));
   const [tx, ty, px, py] = tileXYForLngLat(z, e.lngLat.lng, e.lngLat.lat);
   const elev = elevTileCache.get(`${z}/${tx}/${ty}`);
@@ -1039,9 +1113,9 @@ map.on('mousemove', e => {
   const az = ((Math.atan2(-gx, -gy) * 180 / Math.PI) + 360) % 360;
   const ai = Math.round(az / 45) % 8;
   $('slopeReadout').textContent = `Slope: ${deg.toFixed(0)}°, ${ASPECTS[ai]} aspect (approx, from terrain data)`;
-});
+}
 map.on('mouseleave', () => {
-  if ($('slopeAngleOn').checked) $('slopeReadout').textContent = 'Hover the map to read the angle.';
+  if ($('slopeAngleOn').checked && !IS_TOUCH) $('slopeReadout').textContent = READ_HINT;
 });
 const updateCompass = () => { $('dial').style.transform = `rotate(${-map.getBearing()}deg)`; };
 map.on('rotate', updateCompass);
@@ -1088,6 +1162,7 @@ function selectPeak(p) {
   map.flyTo({ center: [p.lon, p.lat], zoom: 13.5, essential: true });
   $('peakSearchInput').value = p.name;
   $('peakResults').style.display = 'none';
+  $('peakSearchInput').blur();   // dismiss the phone keyboard
 }
 let peakResultsCache = [];
 $('peakSearchInput').oninput = e => {
@@ -1105,6 +1180,10 @@ document.addEventListener('click', e => {
 $('closeDetail').onclick = () => $('detail').style.display = 'none';
 window.addEventListener('resize', () => { if ($('detail').style.display === 'block') positionDetailPanel(); });
 $('day').onchange = e => loadDay(e.target.value);
+// Auto-refresh the live forecast while it's on screen (server refreshes from CAIC every 30 min).
+function refreshLive() { if (viewingLive && !document.hidden) loadDay(null, { silent: true }); }
+setInterval(refreshLive, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', refreshLive);  // e.g. reopening the app on a phone
 $('op').oninput = e => map.setPaintProperty('danger-fill', 'fill-opacity', +e.target.value);
 const BASE_LAYER_IDS = ['topo', 'imagery', 'dailysat', 'weeklysat'];
 async function updateSatNote(val) {
@@ -1155,8 +1234,8 @@ $('slopeAngleOn').onchange = () => {
   const on = $('slopeAngleOn').checked;
   $('slopeAngleLegend').style.display = on ? 'block' : 'none';
   $('slopeReadout').textContent = on
-    ? 'Hover the map to read the angle.'
-    : 'Turn on slope angle shading, then hover the map to read the angle.';
+    ? READ_HINT
+    : 'Turn on slope angle shading, then ' + READ_HINT.toLowerCase();
 };
 $('slopeAngleOp').oninput = e => { if (map.getLayer('slopeangle')) map.setPaintProperty('slopeangle', 'raster-opacity', +e.target.value); };
 $('publicLandOn').onchange = () => {
@@ -1278,7 +1357,7 @@ function maxKey(rows, key) {
 // ---- lightweight hand-rolled SVG charts (no external chart library) ----
 function svgLineChart(rows, key, opts) {
   opts = opts || {};
-  const w = 780, h = 150, padL = 38, padR = 12, padT = 10, padB = 22;
+  const w = IS_PHONE() ? 420 : 780, h = 150, padL = 38, padR = 12, padT = 10, padB = 22;
   const plotW = w - padL - padR, plotH = h - padT - padB;
   const vals = rows.map(r => r[key]);
   const present = vals.filter(v => v != null && !isNaN(v));
@@ -1327,7 +1406,7 @@ function svgLineChart(rows, key, opts) {
 }
 function svgBarChart(rows, key, opts) {
   opts = opts || {};
-  const w = 780, h = 150, padL = 38, padR = 12, padT = 10, padB = 22;
+  const w = IS_PHONE() ? 420 : 780, h = 150, padL = 38, padR = 12, padT = 10, padB = 22;
   const plotW = w - padL - padR, plotH = h - padT - padB;
   const vals = rows.map(r => r[key]);
   const present = vals.filter(v => v != null && !isNaN(v));
@@ -1710,9 +1789,7 @@ $('historyClose').onclick = closeHistoryView;
 });
 
 map.doubleClickZoom.disable();
-map.on('dblclick', e => {
-  if (e.originalEvent) e.originalEvent.preventDefault();
-  const { lng, lat } = e.lngLat;
+function showHistoryPopup({ lng, lat }) {
   const btn = document.createElement('button');
   btn.className = 'historyBtn';
   btn.textContent = 'See historical data for this area';
@@ -1721,20 +1798,79 @@ map.on('dblclick', e => {
     .setDOMContent(btn)
     .addTo(map);
   btn.onclick = () => { popup.remove(); openHistoryView(lat, lng); };
+}
+map.on('dblclick', e => {
+  if (e.originalEvent) e.originalEvent.preventDefault();
+  showHistoryPopup(e.lngLat);
 });
-$('controlsHeader').onclick = () => {
-  const collapsed = $('controlsBody').classList.toggle('collapsed');
+// Phones don't send dblclick reliably (and double-tap is a zoom gesture), so a
+// long-press (~0.6s, finger held still) opens the same popup.
+(function () {
+  const el = map.getCanvasContainer();
+  let timer = null, start = null, fired = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener('touchstart', e => {
+    fired = false;
+    if (e.touches.length !== 1) return cancel();
+    const t = e.touches[0];
+    start = [t.clientX, t.clientY];
+    cancel();
+    timer = setTimeout(() => {
+      timer = null; fired = true;
+      const r = el.getBoundingClientRect();
+      if (navigator.vibrate) navigator.vibrate(25);
+      showHistoryPopup(map.unproject([start[0] - r.left, start[1] - r.top]));
+    }, 600);
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!timer) return;
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || Math.hypot(t.clientX - start[0], t.clientY - start[1]) > 10) cancel();
+  }, { passive: true });
+  // After a long-press, swallow the click the browser would synthesize so it doesn't
+  // immediately close the popup or open a zone underneath.
+  el.addEventListener('touchend', e => { cancel(); if (fired) { e.preventDefault(); fired = false; } }, { passive: false });
+  el.addEventListener('touchcancel', cancel, { passive: true });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+})();
+$('slopeReadout').textContent = 'Turn on slope angle shading, then ' + READ_HINT.toLowerCase();
+if (IS_TOUCH) $('historyHint').textContent = 'Long-press the map for historical weather at that spot.';
+
+function setControlsCollapsed(collapsed) {
+  $('controlsBody').classList.toggle('collapsed', collapsed);
+  $('controls').classList.toggle('expanded', !collapsed);
   $('controlsToggle').textContent = collapsed ? '+' : '\u2212';
   $('controlsToggle').title = collapsed ? 'Expand controls' : 'Collapse controls';
   $('controlsToggle').setAttribute('aria-label', collapsed ? 'Expand controls' : 'Collapse controls');
-};
-$('legendHeader').onclick = () => {
-  const collapsed = $('legendBody').classList.toggle('collapsed');
+}
+function setLegendCollapsed(collapsed) {
+  $('legendBody').classList.toggle('collapsed', collapsed);
   $('legendToggle').textContent = collapsed ? '+' : '\u2212';
   $('legendToggle').title = collapsed ? 'Expand legend' : 'Collapse legend';
   $('legendToggle').setAttribute('aria-label', collapsed ? 'Expand legend' : 'Collapse legend');
+}
+$('controlsHeader').onclick = () => {
+  const collapse = !$('controlsBody').classList.contains('collapsed');
+  setControlsCollapsed(collapse);
+  // On a phone there's only room for one panel at a time.
+  if (!collapse && IS_PHONE()) { setLegendCollapsed(true); $('detail').style.display = 'none'; }
+};
+$('legendHeader').onclick = () => {
+  const collapse = !$('legendBody').classList.contains('collapsed');
+  setLegendCollapsed(collapse);
+  if (!collapse && IS_PHONE()) { setControlsCollapsed(true); $('detail').style.display = 'none'; }
   if ($('detail').style.display === 'block') positionDetailPanel();
 };
+// Start with panels tucked away on small screens so the map is visible.
+setControlsCollapsed(IS_PHONE());
+setLegendCollapsed(IS_PHONE());
+// MapLibre opens its compact attribution expanded on load; on a phone that covers the
+// disclaimer, so start it collapsed (the (i) button still expands it).
+map.once('load', () => {
+  if (!IS_PHONE()) return;
+  const at = document.querySelector('.maplibregl-ctrl-attrib');
+  if (at) at.classList.remove('maplibregl-compact-show');
+});
 $('btn3d').onclick = e => {
   const on = e.target.classList.toggle('on');
   if (on) {

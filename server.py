@@ -22,6 +22,10 @@ CENTER = "CAIC"
 PORT = int(os.environ.get("PORT", "8000"))
 DEMO = os.environ.get("DEMO") == "1"
 CACHE_SECONDS = 30 * 60
+# Background auto-refresh: re-pull CAIC on this interval even if nobody has the page open,
+# so the map is always current and history.db gets a snapshot every day automatically.
+REFRESH_SECONDS = max(5, int(os.environ.get("REFRESH_MINUTES", "30"))) * 60
+RETRY_SECONDS = 5 * 60   # after a failed refresh (CAIC/network down), try again sooner
 
 _lock = threading.Lock()
 _cache = {"t": 0, "data": None}
@@ -477,8 +481,27 @@ def get_today(force=False):
         data = fetch_demo() if DEMO else fetch_live()
         if not DEMO:  # never pollute the archive with demo data
             save_snapshot(data, data["day"])
+        data["fetched_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
         _cache.update(t=time.time(), data=data)
         return data
+
+
+def _auto_refresh_loop():
+    """Runs forever in a daemon thread: fetch CAIC now, then every REFRESH_SECONDS."""
+    while True:
+        try:
+            data = get_today(force=True)
+            print(f"[auto-refresh] CAIC forecast for {data['day']} updated "
+                  f"({len(data['features'])} zones) at {data['fetched_at']}")
+            wait = REFRESH_SECONDS
+        except Exception as e:
+            print(f"[auto-refresh] CAIC refresh failed, retrying in {RETRY_SECONDS // 60} min: {e}")
+            wait = RETRY_SECONDS
+        time.sleep(wait)
+
+
+def start_auto_refresh():
+    threading.Thread(target=_auto_refresh_loop, name="caic-auto-refresh", daemon=True).start()
 
 
 # ---------- http ----------
@@ -572,4 +595,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"BC Mapping on http://localhost:{PORT}  ({'DEMO data' if DEMO else 'live CAIC data'})")
+    if not DEMO:
+        start_auto_refresh()
+        print(f"Auto-refreshing CAIC data every {REFRESH_SECONDS // 60} min")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

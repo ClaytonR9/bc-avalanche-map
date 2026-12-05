@@ -33,11 +33,29 @@ Open http://localhost:8000. No pip installs needed (Python 3.8+).
   from the first day you run it. /api/days, /api/forecast?date=YYYY-MM-DD and
   /api/history?zone=ID read it back (no history UI yet).
 
+## Automatic daily refresh
+You don't need to refresh anything by hand. While `server.py` is running it re-pulls the
+CAIC forecast in a background thread right at startup and then every 30 minutes, whether or
+not anyone has the page open. Each pull updates the map data and saves that day's snapshot
+to history.db, so the archive fills in day by day on its own. If CAIC or the network is down,
+it keeps the last good data and retries every 5 minutes. Change the interval with
+`REFRESH_MINUTES=60 python3 server.py` (minimum 5). The terminal logs each refresh.
+
+In the browser, while you're viewing today's forecast (not a past date from the date
+picker), the page checks the server every 10 minutes and whenever you switch back to the
+tab or app, and quietly redraws only if there's new data. The status line shows when the
+data was last updated.
+
+Caveat for the free Render plan: the service sleeps after ~15 minutes with no visitors, and
+nothing runs while it's asleep. Opening the page wakes it and fetches fresh data right away,
+so what you see is still current, but days when nobody opens it won't be archived. To keep
+it awake, point a free uptime pinger (for example UptimeRobot or cron-job.org) at your
+`*.onrender.com/api/forecast` URL every 10-14 minutes, or use a paid plan.
+
 ## Notes / to verify
 - Off-season, zones return "no rating" (-1) and no problems.
 - The product field names (danger, forecast_avalanche_problems, forecast_zone) and the
   map-layer id == forecast_zone id join were written from docs, not tested against live data.
-- Keep it running daily (e.g. cron hitting /api/forecast) to build the archive.
 - Third-party display of avalanche info should not alter its meaning; keep the attribution
   and link back to avalanche.state.co.us.
 
@@ -118,7 +136,7 @@ full forecast at forecast.weather.gov. The station list itself is fetched once a
 since airports rarely change; only the forecast is fetched fresh per click.
 
 ## Historical weather data (added)
-Double-click anywhere on the map to bring up a "See historical data for the area" button,
+Double-click anywhere on the map (long-press on a phone) to bring up a "See historical data for the area" button,
 which opens a full-screen chart view for that point with five time-range tabs: Previous 7
 Days, This Month, Past 3 Months, Past 6 Months, and Historical Monthly Trends (a 10+ year
 average by calendar month, when the nearby station has that much history). Each tab shows
