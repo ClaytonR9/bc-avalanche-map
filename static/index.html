@@ -937,6 +937,10 @@ async function loadDay(day, { silent = false } = {}) {
   }
   const b = $('banner');
   if (fc.demo) { b.textContent = 'DEMO DATA - not a real forecast'; b.style.display = 'block'; }
+  else if (fc.stale) {
+    b.textContent = `Could not reach avalanche.org - showing the last saved forecast (${fc.day}), which may be out of date`;
+    b.style.display = 'block';
+  }
   else if (fc.features.length && !rated) {
     b.textContent = 'No zones currently rated (likely off-season or forecasts not yet published)';
     b.style.display = 'block';

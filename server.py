@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import fetch_caic  # daily CAIC fetcher in this folder; also does the live fallback fetch
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "history.db")
 API = "https://api.avalanche.org/v2/public"
@@ -397,52 +399,27 @@ def get_json(url):
 
 
 def fetch_live():
-    layer = get_json(f"{API}/products/map-layer/{CENTER}")
-    today = date.today()
-    q = urllib.parse.urlencode({
-        "type": "forecast", "center_id": CENTER,
-        "date_start": (today - timedelta(days=1)).isoformat(),
-        "date_end": (today + timedelta(days=1)).isoformat()})
+    """Live pull from api.avalanche.org (same code the daily fetch_caic.py script uses).
+    Non-strict: if the per-region detail requests fail, ratings still render."""
+    return fetch_caic.build_forecast(strict=False)
+
+
+def load_forecast():
+    """Today's forecast: the newest data/caic/YYYY-MM-DD.json written by fetch_caic.py if it's
+    today's, otherwise a live fetch. If the live fetch fails too, fall back to the newest saved
+    file (marked stale) rather than showing nothing. Returns (data, source)."""
+    saved = fetch_caic.latest_saved()
+    today = fetch_caic.local_today().isoformat()
+    if saved and saved[0] == today:
+        return saved[1], "saved file"
     try:
-        products = get_json(f"{API}/products?{q}")
-    except Exception as e:  # zones still render without problem details
-        print("product fetch failed:", e)
-        products = []
-
-    # newest product per forecast zone id
-    by_zone = {}
-    for prod in products if isinstance(products, list) else []:
-        for z in prod.get("forecast_zone") or []:
-            key = str(z.get("id"))
-            cur = by_zone.get(key)
-            if not cur or (prod.get("published_time") or "") > (cur.get("published_time") or ""):
-                by_zone[key] = prod
-
-    feats = []
-    for f in layer.get("features", []):
-        p = f["properties"]
-        prod = by_zone.get(str(p.get("id")))
-        props = {
-            "id": p.get("id"), "name": p.get("name"),
-            "danger": p.get("danger"), "danger_level": p.get("danger_level", -1),
-            "link": p.get("link"), "travel_advice": p.get("travel_advice"),
-            "start_date": p.get("start_date"), "end_date": p.get("end_date"),
-            "bands": None, "problems": [], "bottom_line": None,
-        }
-        if prod:
-            props["bottom_line"] = prod.get("bottom_line")
-            cur = next((d for d in prod.get("danger") or []
-                        if d.get("valid_day") == "current"), None)
-            if cur:
-                props["bands"] = {"above": cur.get("upper"), "near": cur.get("middle"),
-                                  "below": cur.get("lower")}
-            for pr in prod.get("forecast_avalanche_problems") or []:
-                props["problems"].append({
-                    "name": pr.get("name"), "rank": pr.get("rank"),
-                    "likelihood": pr.get("likelihood"), "size": pr.get("size"),
-                    "location": pr.get("location") or []})
-        feats.append({"type": "Feature", "geometry": f["geometry"], "properties": props})
-    return {"type": "FeatureCollection", "features": feats, "day": date.today().isoformat()}
+        return fetch_live(), "live fetch"
+    except Exception as e:
+        if not saved:
+            raise
+        print(f"[forecast] live fetch failed ({e}); serving last saved forecast from {saved[0]}")
+        data = dict(saved[1], stale=True)
+        return data, "stale saved file"
 
 
 def fetch_demo():
@@ -478,10 +455,16 @@ def get_today(force=False):
     with _lock:
         if not force and _cache["data"] and time.time() - _cache["t"] < CACHE_SECONDS:
             return _cache["data"]
-        data = fetch_demo() if DEMO else fetch_live()
-        if not DEMO:  # never pollute the archive with demo data
-            save_snapshot(data, data["day"])
-        data["fetched_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        if DEMO:
+            data, source = fetch_demo(), "demo"
+        else:
+            data, source = load_forecast()
+            if not data.get("stale"):  # never pollute the archive with demo or stale data
+                save_snapshot(data, data["day"])
+        data["source_kind"] = source
+        # Keep a saved file's own fetch time, so the page shows when CAIC data was actually
+        # pulled and doesn't redraw every time the server re-reads the same file.
+        data.setdefault("fetched_at", datetime.now().astimezone().isoformat(timespec="seconds"))
         _cache.update(t=time.time(), data=data)
         return data
 
@@ -491,8 +474,8 @@ def _auto_refresh_loop():
     while True:
         try:
             data = get_today(force=True)
-            print(f"[auto-refresh] CAIC forecast for {data['day']} updated "
-                  f"({len(data['features'])} zones) at {data['fetched_at']}")
+            print(f"[auto-refresh] CAIC forecast for {data['day']} from {data['source_kind']} "
+                  f"({len(data['features'])} zones, fetched {data['fetched_at']})")
             wait = REFRESH_SECONDS
         except Exception as e:
             print(f"[auto-refresh] CAIC refresh failed, retrying in {RETRY_SECONDS // 60} min: {e}")

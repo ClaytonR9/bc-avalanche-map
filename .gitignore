@@ -7,6 +7,10 @@ secrets.env
 history.db
 history.db-journal
 
+# Daily CAIC forecast files written by fetch_caic.py (data/caic/YYYY-MM-DD.json) and its
+# launchd log - also per-install state.
+data/
+
 # Python
 __pycache__/
 *.pyc

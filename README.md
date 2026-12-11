@@ -27,19 +27,67 @@ disk (or any host that gives you one) - nothing else about the setup changes.
 Open http://localhost:8000. No pip installs needed (Python 3.8+).
 
 ## Data
-- Zones + ratings: https://api.avalanche.org/v2/public/products/map-layer/CAIC
-- Problems/bands:  https://api.avalanche.org/v2/public/products?type=forecast&center_id=CAIC
-- Each live load saves that day's forecast into history.db (SQLite), so history accumulates
+All CAIC data comes from the National Avalanche Center's public API (api.avalanche.org). The app
+never scrapes avalanche.state.co.us, whose terms of use prohibit robots and data mining.
+- Regions + overall ratings: https://api.avalanche.org/v2/public/products/map-layer/CAIC
+  (CAIC's 9 forecast regions; no avalanche problems in this layer)
+- Sub-zone names per region: https://api.avalanche.org/v2/public/products?type=forecast&center_id=CAIC
+- Elevation bands, avalanche problems, bottom line: https://api.avalanche.org/v2/public/product/{id}
+- Each forecast the server serves is also saved into history.db (SQLite), so history accumulates
   from the first day you run it. /api/days, /api/forecast?date=YYYY-MM-DD and
   /api/history?zone=ID read it back (no history UI yet).
 
-## Automatic daily refresh
-You don't need to refresh anything by hand. While `server.py` is running it re-pulls the
-CAIC forecast in a background thread right at startup and then every 30 minutes, whether or
-not anyone has the page open. Each pull updates the map data and saves that day's snapshot
-to history.db, so the archive fills in day by day on its own. If CAIC or the network is down,
-it keeps the last good data and retries every 5 minutes. Change the interval with
-`REFRESH_MINUTES=60 python3 server.py` (minimum 5). The terminal logs each refresh.
+## Daily forecast file (fetch_caic.py)
+`python3 fetch_caic.py` fetches today's forecast (standard library only) and saves it as
+`data/caic/YYYY-MM-DD.json` (Colorado date). If today's file already exists it does nothing,
+so it is safe to run several times a day. If the fetch fails or any region's forecast isn't
+currently valid, it saves nothing and exits non-zero, so the next run retries.
+`--force` re-fetches; `--show` prints the newest saved file.
+
+To run it every morning on a Mac, install a launchd agent (see "Scheduling with launchd" below).
+
+## How the server picks the forecast
+For today, `server.py` serves the newest `data/caic/*.json` if it is today's file. Otherwise it
+fetches live from api.avalanche.org. If that live fetch fails, it serves the newest saved file
+with a "may be out of date" banner. A background thread re-checks this at startup and every 30
+minutes (`REFRESH_MINUTES=60 python3 server.py` to change it, minimum 5). While a daily file
+exists that check is just a local file read. On failure it retries every 5 minutes. The
+terminal logs each refresh and says which source it used. Hosted deploys (Render) have no daily
+file, so they always use the live fetch.
+
+## Scheduling with launchd
+Save this as `~/Library/LaunchAgents/com.bcmapping.fetch-caic.plist`, with the paths changed
+to your clone. It runs at 6:15 and 9:15 local time. The second run is a no-op unless the first
+one failed. If the Mac was asleep at either time, launchd runs the job on wake.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.bcmapping.fetch-caic</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/path/to/bc-mapping-app/fetch_caic.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/path/to/bc-mapping-app</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>/path/to/bc-mapping-app/data/fetch-caic.log</string>
+  <key>StandardErrorPath</key><string>/path/to/bc-mapping-app/data/fetch-caic.log</string>
+</dict>
+</plist>
+```
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bcmapping.fetch-caic.plist`.
+Test it now with `launchctl kickstart -p gui/$(id -u)/com.bcmapping.fetch-caic`. Remove it with
+`launchctl bootout gui/$(id -u)/com.bcmapping.fetch-caic`. If the clone is in Downloads,
+Documents or Desktop, macOS privacy protection may block the background job. The log will then
+show "Operation not permitted". Either move the clone elsewhere (for example `~/bc-mapping-app`),
+or give `/usr/bin/python3` Full Disk Access in System Settings > Privacy & Security.
 
 In the browser, while you're viewing today's forecast (not a past date from the date
 picker), the page checks the server every 10 minutes and whenever you switch back to the
