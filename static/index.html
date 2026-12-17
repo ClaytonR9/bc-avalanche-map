@@ -151,6 +151,39 @@
   .wxChip { border:1px solid var(--line); border-radius:999px; padding:3px 8px; font-size:11px; color:var(--muted); }
   .wxEmpty { font-size:12.5px; color:var(--muted); padding:4px 0; }
   .wxLoading { font-size:13px; color:var(--muted); padding:30px 0; text-align:center; }
+
+  /* ---- route builder + offline maps (routes.js) ---- */
+  .rtItem { border:1px solid var(--line); border-radius:8px; padding:7px 8px; margin-top:8px; }
+  .rtHead { display:flex; gap:6px; align-items:center; }
+  .rtHead input { margin:0; }
+  .rtBtns { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .rtBtns button { flex:none; padding:4px 7px; font-size:12px; }
+  .rtItem progress { width:100%; margin-top:6px; }
+  .rtWarn { color:#b7791f; margin-top:6px; }
+  #routeBar { left:50%; transform:translateX(-50%); bottom:34px; width:min(440px, calc(100% - 24px)); z-index:5; display:none; }
+  #routeBar input[type=text] { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font-size:14px; }
+  #routeBar .row { margin-top:6px; }
+  #rtStats { margin-top:6px; font-size:12.5px; }
+  .rtProfile { display:block; margin-top:4px; color:var(--muted); }
+  .rtVertex { width:14px; height:14px; border-radius:50%; background:#fff; border:3px solid #1971c2; cursor:grab; box-shadow:0 0 0 1px #0004; }
+  .rtVertex.start { border-color:#2f9e44; width:18px; height:18px; }
+  .rtVertex.end { border-color:#e03131; width:18px; height:18px; }
+  .rtWptMarker { width:16px; height:16px; background:#ffd43b; border:2px solid #111; transform:rotate(45deg); cursor:grab; }
+  .rtMenu { display:flex; flex-direction:column; gap:4px; min-width:150px; color:#1d232b; }
+  .rtMenu .small { color:#5d6875; }
+  #offlineBadge { top:52px; left:50%; transform:translateX(-50%); background:#495057ee; color:#fff; border:0; display:none; z-index:6; font-size:12px; }
+  body.rtEditing #detail, body.rtEditing .disclaimer { display:none !important; }
+  @media (max-width: 700px) {
+    #routeBar { left:0; right:0; transform:none; width:auto; bottom:0; border-radius:14px 14px 0 0; padding:10px 12px calc(10px + var(--sb)); }
+    #routeBar input[type=text] { font-size:16px; }
+    #offlineBadge { top:calc(150px + var(--st)); }
+  }
+  @media (pointer: coarse) {
+    .rtVertex { width:22px; height:22px; } .rtVertex.start, .rtVertex.end { width:26px; height:26px; }
+    .rtWptMarker { width:20px; height:20px; }
+    .rtBtns button { padding:8px 10px; font-size:13px; }
+    .rtMenu button { padding:10px; }
+  }
 </style>
 </head>
 <body>
@@ -172,6 +205,21 @@
     <option value="weeklysat">Weekly satellite (Sentinel-2, hi-res)</option>
   </select>
   <div class="small" id="satNote" style="margin-top:4px"></div>
+  <div style="border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:10px;padding:10px 0">
+    <div class="sectionHead">
+      <strong style="font-size:13px;color:var(--fg)">Routes &amp; offline maps</strong>
+      <button id="routesSectionToggle" class="sectionToggle" aria-label="Collapse routes" title="Collapse routes">&minus;</button>
+    </div>
+    <div id="routesSectionBody" class="sectionBody" style="margin-top:6px">
+    <div class="row" style="margin-top:0">
+      <button id="rtNew">New route</button>
+      <button id="rtImport">Import GPX</button>
+    </div>
+    <input type="file" id="rtImportFile" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+    <div id="rtList"></div>
+    <div class="small" style="margin-top:6px">Routes are saved on this device. Download a route's offline map before you lose signal; the blue dot (locate button) works without signal too.</div>
+    </div>
+  </div>
   <label for="op">Zone fill opacity</label>
   <input type="range" id="op" min="0.05" max="0.9" step="0.05" value="0.25">
   <label style="display:flex;gap:6px;align-items:center;margin-top:10px;color:var(--fg)">
@@ -260,11 +308,25 @@
     <button id="btnshade" class="on">Hillshade</button>
   </div>
   <div class="small" id="status" style="margin-top:8px">Loading...</div>
-  <div class="small" style="margin-top:4px;opacity:.7">build 4: slope shading + compass</div>
+  <div class="small" style="margin-top:4px;opacity:.7">build 5: route builder + offline maps</div>
   </div>
 </div>
 
 <div class="panel" id="banner"></div>
+<div class="panel" id="offlineBadge">No signal: showing saved maps and the last forecast this device loaded</div>
+
+<div class="panel" id="routeBar">
+  <input type="text" id="rtName" aria-label="Route name" placeholder="Route name">
+  <div id="rtStats"></div>
+  <div id="rtProfileBox"></div>
+  <div class="small" id="rtHint">Tap the map to add points. Drag a point to move it, tap it to delete or insert.</div>
+  <div class="row">
+    <button id="rtUndo">Undo</button>
+    <button id="rtWpt" title="Next tap on the map drops a named waypoint">Waypoint</button>
+    <button id="rtSave" class="on">Save</button>
+    <button id="rtCancel">Cancel</button>
+  </div>
+</div>
 
 <div class="panel" id="peakSearch">
   <input id="peakSearchInput" type="text" placeholder="Search peaks&hellip;" autocomplete="off" aria-label="Search peaks">
@@ -326,6 +388,7 @@
   <div id="historyContent"><div class="wxLoading">Loading&hellip;</div></div>
 </div>
 
+<script src="/routes.js"></script>
 <script>
 function startApp() {
 const COLORS = {1:'#50B848', 2:'#FFF200', 3:'#F7941E', 4:'#ED1C24', 5:'#231F20'};
@@ -902,6 +965,9 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'bottom-right');
 map.addControl(new maplibregl.ScaleControl({unit:'imperial'}), 'bottom-right');
+// GPS position (works with no cell signal; needs https or localhost)
+map.addControl(new maplibregl.GeolocateControl({
+  positionOptions:{ enableHighAccuracy:true }, trackUserLocation:true, showUserHeading:true }), 'bottom-right');
 
 const $ = id => document.getElementById(id);
 
@@ -1073,13 +1139,13 @@ map.on('load', async () => {
   map.addImage('wx-icon', buildWxIcon());
 });
 map.on('moveend', refreshLandLayers);
-map.on('click', 'danger-fill', e => showDetail(e.features[0].properties));
+map.on('click', 'danger-fill', e => { if (window.BCRoutes && BCRoutes.isEditing()) return; showDetail(e.features[0].properties); });
 map.on('mouseenter', 'danger-fill', () => map.getCanvas().style.cursor = 'pointer');
 map.on('mouseleave', 'danger-fill', () => map.getCanvas().style.cursor = '');
-map.on('click', 'snotel-points', e => showSnotelDetail(e.features[0].properties));
+map.on('click', 'snotel-points', e => { if (window.BCRoutes && BCRoutes.isEditing()) return; showSnotelDetail(e.features[0].properties); });
 map.on('mouseenter', 'snotel-points', () => map.getCanvas().style.cursor = 'pointer');
 map.on('mouseleave', 'snotel-points', () => map.getCanvas().style.cursor = '');
-map.on('click', 'wx-points', e => showWeatherDetail(e.features[0].properties));
+map.on('click', 'wx-points', e => { if (window.BCRoutes && BCRoutes.isEditing()) return; showWeatherDetail(e.features[0].properties); });
 map.on('mouseenter', 'wx-points', () => map.getCanvas().style.cursor = 'pointer');
 map.on('mouseleave', 'wx-points', () => map.getCanvas().style.cursor = '');
 
@@ -1285,6 +1351,12 @@ function wireSectionToggle(toggleId, bodyId, label) {
 wireSectionToggle('slopeAngleSectionToggle', 'slopeAngleSectionBody', 'slope angle shading');
 wireSectionToggle('landSectionToggle', 'landSectionBody', 'land ownership');
 wireSectionToggle('snotelSectionToggle', 'snotelSectionBody', 'snow depth');
+wireSectionToggle('routesSectionToggle', 'routesSectionBody', 'routes');
+map.once('load', () => BCRoutes.init(map, {
+  fetchElevTile,
+  onEditStart: () => { if (IS_PHONE()) { setControlsCollapsed(true); setLegendCollapsed(true); } $('detail').style.display = 'none'; },
+  onFocusMap: () => { if (IS_PHONE()) setControlsCollapsed(true); }
+}));
 wireSectionToggle('wxSectionToggle', 'wxSectionBody', 'weather stations');
 
 // ---- Historical weather data (double-click an area on the map) ----
@@ -1794,6 +1866,7 @@ $('historyClose').onclick = closeHistoryView;
 
 map.doubleClickZoom.disable();
 function showHistoryPopup({ lng, lat }) {
+  if (window.BCRoutes && BCRoutes.isEditing()) return;
   const btn = document.createElement('button');
   btn.className = 'historyBtn';
   btn.textContent = 'See historical data for this area';
@@ -1911,6 +1984,9 @@ $('btn3d').onclick = e => {
   }
   tryBase(0);
 })();
+// Offline support (sw.js). Browsers only allow it on https pages or http://localhost.
+if ('serviceWorker' in navigator && window.isSecureContext)
+  navigator.serviceWorker.register('/sw.js').catch(e => console.warn('Offline support not available:', e));
 </script>
 </body>
 </html>

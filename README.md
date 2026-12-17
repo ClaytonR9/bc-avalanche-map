@@ -241,3 +241,43 @@ data. If wind speed/gust/direction *still* show "No data for this period" everyw
 this fix, or numbers look clearly wrong (implausible units, etc.), that's worth flagging -
 most likely cause would be a field-name or unit mismatch in `_normalize_ghcnd_day()` in
 server.py.
+
+## Routes and offline maps (added)
+"Routes & offline maps" in the controls panel (just under Base map):
+- **New route**: tap the map to add points. Drag a point to move it; tap a point to delete it,
+  insert a point before it, or name it as a waypoint. **Waypoint** drops a named marker on your
+  next tap. **Undo** removes the last point. **Save** keeps the route on this device
+  (browser localStorage), so routes made on your Mac don't appear on your phone; move one
+  across with GPX.
+- While drawing, the bar shows distance, climb and descent, high point, the steepest terrain
+  the line crosses and how far it runs on 30°+ terrain, plus an elevation profile with a
+  slope-angle strip underneath. Elevation comes from the same AWS terrain tiles as the slope
+  shading (zoom 14, about 7 m pixels), so steepness is terrain slope from a ~10 m DEM, not a
+  measured slope: small cliffs and short rolls can be missed or exaggerated.
+- **GPX** exports the route (track with elevations, plus waypoints), which CalTopo, Gaia and
+  most GPS apps import. **Import GPX** loads a track or route (big tracks are simplified to
+  300 editable points).
+- **Download offline map** saves the map tiles around a route: USGS topo to zoom 16 and terrain
+  (hillshade, 3D, slope shading, slope readout) to zoom 14 within 0.5, 1 or 2 km of the line,
+  about 5 km of context at zooms 8 to 12, and a statewide overview at zooms 5 to 7. USGS
+  imagery is optional. A typical day tour is a few hundred tiles, roughly 5 to 15 MB. The
+  limit is 5,000 tiles per route. Keep the screen open until it finishes.
+- With no signal, the app itself, the saved tiles, your routes and the last forecast the
+  device loaded all still work, and the locate button shows your GPS position. Anything
+  outside a downloaded area is blank, and SNOTEL, weather, land ownership, history and
+  satellite layers need a connection.
+
+How offline works: `static/sw.js` is a service worker. It serves the app from a saved copy
+when the network is gone, and serves map tiles from a route's saved copy (Cache Storage,
+one cache per route) before going to the network. It never saves tiles just from browsing,
+so storage only grows when you download a route. Browsers only allow service workers and GPS
+on https pages or `http://localhost`, so offline maps work on the Mac at
+http://localhost:8000 and on a phone only from an https address (for example the Render
+deploy above), not from `http://<your Mac's IP>:8000`. On iPhone, add the app to the Home
+Screen first and download routes from inside the Home Screen app, because it keeps its own
+storage separate from Safari.
+
+Tile sources and terms: USGS The National Map basemaps are public domain with no use
+restrictions (USGS asks for credit, shown in the map attribution). AWS Terrain Tiles
+(Mapzen/Tilezen, Registry of Open Data on AWS) are open data that need attribution, also
+shown. Downloads run 4 requests at a time and only fetch tiles the route needs.
